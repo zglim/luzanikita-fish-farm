@@ -2,8 +2,6 @@ package controllers
 
 import (
 	"encoding/json"
-	"crypto/md5"
-	"encoding/hex"
 
 	"github.com/nigi4/fish-farm/models"
 
@@ -42,7 +40,7 @@ func (c *LoginController) Post() {
 			c.Data["json"] = "Wrong email or password."
 		} else {
 			c.Ctx.Output.SetStatus(201)
-			c.Data["json"] = user
+			c.Data["json"] = user.ToResponse()
 		}
 	} else {
 		c.Ctx.Output.SetStatus(400)
@@ -76,10 +74,8 @@ func CheckLogin(email, password string) (*models.Users, error){
 	var query = make(map[string]string)
 	var limit int64 = -1
 	var offset int64
-	
-	data := []byte(password)
-	hash := md5.Sum(data)
-	password_hash := hex.EncodeToString(hash[:])
+
+	password_hash := models.HashPassword(password)
 
 	l, err := models.GetAllUsers(query, fields, sortby, order, offset, limit)
 	if err != nil {

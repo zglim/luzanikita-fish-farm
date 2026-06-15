@@ -38,7 +38,7 @@ func (c *UsersController) Post() {
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err == nil {
 		if _, err := models.AddUsers(&v); err == nil {
 			c.Ctx.Output.SetStatus(201)
-			c.Data["json"] = v
+			c.Data["json"] = v.ToResponse()
 		} else {
 			c.Ctx.Output.SetStatus(400)
 			c.Data["json"] = err.Error()
@@ -67,7 +67,7 @@ func (c *UsersController) GetOne() {
 		c.Ctx.Output.SetStatus(404)
 		c.Data["json"] = err.Error()
 	} else {
-		c.Data["json"] = v
+		c.Data["json"] = v.ToResponse()
 	}
 	c.ServeJSON()
 }
@@ -130,7 +130,7 @@ func (c *UsersController) GetAll() {
 	if err != nil {
 		c.Data["json"] = err.Error()
 	} else {
-		c.Data["json"] = l
+		c.Data["json"] = models.ToUserResponseList(l)
 	}
 	c.ServeJSON()
 }

@@ -25,19 +25,84 @@ type Credits struct {
 	Password   string
 }
 
+// UserResponse is the outward-facing representation of a user. It deliberately
+// omits the Password field so that no read endpoint ever leaks the stored
+// password hash. All user read paths (GetAll, GetOne, Post, Login) must go
+// through this single shape so the API never exposes credentials.
+type UserResponse struct {
+	Id         int    `json:"Id"`
+	Email      string `json:"Email"`
+	FirstName  string `json:"FirstName"`
+	SecondName string `json:"SecondName"`
+	Phone      string `json:"Phone"`
+}
+
 func (t *Users) TableName() string {
 	return "users"
+}
+
+// ToResponse converts a Users record into its password-free response shape.
+func (t *Users) ToResponse() UserResponse {
+	return UserResponse{
+		Id:         t.Id,
+		Email:      t.Email,
+		FirstName:  t.FirstName,
+		SecondName: t.SecondName,
+		Phone:      t.Phone,
+	}
+}
+
+// ToUserResponseList sanitizes a heterogeneous list returned by GetAllUsers so
+// that the password is never sent to clients. Full records are mapped to
+// UserResponse; field-limited maps simply have any password key removed. This
+// is the single chokepoint for list responses, so the read shape only has to be
+// maintained in one place.
+func ToUserResponseList(ml []interface{}) []interface{} {
+	out := make([]interface{}, 0, len(ml))
+	for _, item := range ml {
+		switch v := item.(type) {
+		case Users:
+			out = append(out, v.ToResponse())
+		case *Users:
+			out = append(out, v.ToResponse())
+		case map[string]interface{}:
+			delete(v, "Password")
+			delete(v, "password")
+			out = append(out, v)
+		default:
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func init() {
 	orm.RegisterModel(new(Users))
 }
 
+// HashPassword is the single place where a plaintext password is turned into
+// its stored form. Every chain (create, login, update) must hash through this
+// function so the hashing rule never diverges between call sites.
+func HashPassword(plain string) string {
+	hash := md5.Sum([]byte(plain))
+	return hex.EncodeToString(hash[:])
+}
+
+// ResolveUpdatedPassword decides what the password column should become on an
+// update. An empty submitted value means the caller did not provide a new
+// plaintext password, so the existing stored hash is preserved untouched.
+// A non-empty value is treated as a brand new plaintext password and hashed.
+// This guarantees we never (a) hash an already-hashed value a second time, nor
+// (b) overwrite a usable password with an empty/zero value.
+func ResolveUpdatedPassword(submitted, existing string) string {
+	if submitted == "" {
+		return existing
+	}
+	return HashPassword(submitted)
+}
+
 func AddUsers(m *Users) (id int64, err error) {
-	data := []byte(m.Password)
-	hash := md5.Sum(data)
-	password_hash := hex.EncodeToString(hash[:])
-	m.Password = password_hash
+	m.Password = HashPassword(m.Password)
 
 	o := orm.NewOrm()
 	id, err = o.Insert(m)
@@ -130,15 +195,15 @@ func GetAllUsers(query map[string]string, fields []string, sortby []string, orde
 }
 
 func UpdateUsersById(m *Users) (err error) {
-	data := []byte(m.Password)
-	hash := md5.Sum(data)
-	password_hash := hex.EncodeToString(hash[:])
-	m.Password = password_hash
-
 	o := orm.NewOrm()
 	v := Users{Id: m.Id}
 
 	if err = o.Read(&v); err == nil {
+		// Only touch the password when the caller submitted a new plaintext
+		// password. Otherwise keep the hash already stored in the database so
+		// an update that only changes profile fields cannot break login.
+		m.Password = ResolveUpdatedPassword(m.Password, v.Password)
+
 		var num int64
 		if num, err = o.Update(m); err == nil {
 			fmt.Println("Number of records updated in database:", num)
