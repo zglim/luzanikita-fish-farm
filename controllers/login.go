@@ -1,9 +1,14 @@
+// @APIVersion 1.0.0
+// @Title beego Test API
+// @Description beego has a very cool tools to autogenerate documents for your API
+// @Contact astaxie@gmail.com
+// @TermsOfServiceUrl http://beego.me/
+// @License Apache 2.0
+// @LicenseUrl http://www.apache.org/licenses/LICENSE-2.0.html
 package controllers
 
 import (
 	"encoding/json"
-	"crypto/md5"
-	"encoding/hex"
 
 	"github.com/nigi4/fish-farm/models"
 
@@ -25,7 +30,7 @@ func (c *LoginController) URLMapping() {
 // @Title Post
 // @Description Login
 // @Param	body		body 	models.Credits	true		"body for Credits content"
-// @Success 201 {int} models.Users
+// @Success 201 {object} models.UserResponse
 // @Failure 403 body is empty
 // @router / [post]
 func (c *LoginController) Post() {
@@ -42,7 +47,7 @@ func (c *LoginController) Post() {
 			c.Data["json"] = "Wrong email or password."
 		} else {
 			c.Ctx.Output.SetStatus(201)
-			c.Data["json"] = user
+			c.Data["json"] = models.ToUserResponse(user)
 		}
 	} else {
 		c.Ctx.Output.SetStatus(400)
@@ -69,27 +74,24 @@ func (c *LoginController) Get() {
 	c.ServeJSON()
 }
 
-func CheckLogin(email, password string) (*models.Users, error){
-	var fields []string
-	var sortby []string
-	var order []string
+// CheckLogin verifies credentials against raw password hashes in the database.
+// It uses GetAllUsersRaw (not GetAllUsers) because the latter now strips the
+// password field from API responses for safety.
+func CheckLogin(email, password string) (*models.Users, error) {
 	var query = make(map[string]string)
 	var limit int64 = -1
 	var offset int64
-	
-	data := []byte(password)
-	hash := md5.Sum(data)
-	password_hash := hex.EncodeToString(hash[:])
 
-	l, err := models.GetAllUsers(query, fields, sortby, order, offset, limit)
+	passwordHash := models.HashPassword(password)
+
+	users, err := models.GetAllUsersRaw(query, nil, nil, nil, offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	for _, u := range l {
-		user := u.(models.Users)
-		if user.Email == email && user.Password == password_hash {
-			return &user, nil
+	for i := range users {
+		if users[i].Email == email && users[i].Password == passwordHash {
+			return &users[i], nil
 		}
 	}
-	return nil, err
+	return nil, nil
 }

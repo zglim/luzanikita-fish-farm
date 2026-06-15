@@ -30,7 +30,7 @@ func (c *UsersController) URLMapping() {
 // @Title Post
 // @Description create Users
 // @Param	body		body 	models.Users	true		"body for Users content"
-// @Success 201 {int} models.Users
+// @Success 201 {object} models.UserResponse
 // @Failure 403 body is empty
 // @router / [post]
 func (c *UsersController) Post() {
@@ -38,7 +38,7 @@ func (c *UsersController) Post() {
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err == nil {
 		if _, err := models.AddUsers(&v); err == nil {
 			c.Ctx.Output.SetStatus(201)
-			c.Data["json"] = v
+			c.Data["json"] = models.ToUserResponse(&v)
 		} else {
 			c.Ctx.Output.SetStatus(400)
 			c.Data["json"] = err.Error()
@@ -56,7 +56,7 @@ func (c *UsersController) Post() {
 // @Title Get One
 // @Description get Users by id
 // @Param	id		path 	string	true		"The key for staticblock"
-// @Success 200 {object} models.Users
+// @Success 200 {object} models.UserResponse
 // @Failure 403 :id is empty
 // @router /:id [get]
 func (c *UsersController) GetOne() {
@@ -67,7 +67,7 @@ func (c *UsersController) GetOne() {
 		c.Ctx.Output.SetStatus(404)
 		c.Data["json"] = err.Error()
 	} else {
-		c.Data["json"] = v
+		c.Data["json"] = models.ToUserResponse(v)
 	}
 	c.ServeJSON()
 }
@@ -81,7 +81,7 @@ func (c *UsersController) GetOne() {
 // @Param	order	query	string	false	"Order corresponding to each sortby field, if single value, apply to all sortby fields. e.g. desc,asc ..."
 // @Param	limit	query	string	false	"Limit the size of result set. Must be an integer"
 // @Param	offset	query	string	false	"Start position of result set. Must be an integer"
-// @Success 200 {object} models.Users
+// @Success 200 {array} models.UserResponse
 // @Failure 403
 // @router / [get]
 func (c *UsersController) GetAll() {
@@ -140,7 +140,7 @@ func (c *UsersController) GetAll() {
 // @Description update the Users
 // @Param	id		path 	string	true		"The id you want to update"
 // @Param	body		body 	models.Users	true		"body for Users content"
-// @Success 200 {object} models.Users
+// @Success 200 {object} models.UserResponse
 // @Failure 403 :id is not int
 // @router /:id [put]
 func (c *UsersController) Put() {
@@ -149,7 +149,7 @@ func (c *UsersController) Put() {
 	v := models.Users{Id: id}
 	if err := json.Unmarshal(c.Ctx.Input.RequestBody, &v); err == nil {
 		if err := models.UpdateUsersById(&v); err == nil {
-			c.Data["json"] = "OK"
+			c.Data["json"] = models.ToUserResponse(&v)
 		} else {
 			c.Ctx.Output.SetStatus(404)
 			c.Data["json"] = err.Error()
