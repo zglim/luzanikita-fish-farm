@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"encoding/json"
-	"errors"
 	"strconv"
 	"strings"
 
@@ -118,7 +117,8 @@ func (c *FarmsController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
-				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				c.Ctx.Output.SetStatus(400)
+				c.Data["json"] = "Error: invalid query key/value pair"
 				c.ServeJSON()
 				return
 			}
@@ -128,12 +128,7 @@ func (c *FarmsController) GetAll() {
 	}
 
 	l, err := models.GetAllFarms(query, fields, sortby, order, offset, limit)
-	if err != nil {
-		c.Data["json"] = err.Error()
-	} else {
-		c.Data["json"] = l
-	}
-	c.ServeJSON()
+	respondList(&c.Controller, l, err)
 }
 
 // Put ...

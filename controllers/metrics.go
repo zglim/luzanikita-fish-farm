@@ -127,17 +127,7 @@ func (c *MetricsController) GetAll() {
 	}
 
 	l, err := models.GetAllMetrics(query, fields, sortby, order, offset, limit)
-	if err != nil {
-		if models.IsListParamError(err) {
-			c.Ctx.Output.SetStatus(400)
-		} else {
-			c.Ctx.Output.SetStatus(500)
-		}
-		c.Data["json"] = err.Error()
-	} else {
-		c.Data["json"] = l
-	}
-	c.ServeJSON()
+	respondList(&c.Controller, l, err)
 }
 
 // Put ...
