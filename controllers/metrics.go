@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"encoding/json"
-	"errors"
 	"strconv"
 	"strings"
 
@@ -117,7 +116,8 @@ func (c *MetricsController) GetAll() {
 		for _, cond := range strings.Split(v, ",") {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
-				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				c.Ctx.Output.SetStatus(400)
+				c.Data["json"] = "Error: invalid query key/value pair"
 				c.ServeJSON()
 				return
 			}
@@ -128,6 +128,11 @@ func (c *MetricsController) GetAll() {
 
 	l, err := models.GetAllMetrics(query, fields, sortby, order, offset, limit)
 	if err != nil {
+		if models.IsListParamError(err) {
+			c.Ctx.Output.SetStatus(400)
+		} else {
+			c.Ctx.Output.SetStatus(500)
+		}
 		c.Data["json"] = err.Error()
 	} else {
 		c.Data["json"] = l

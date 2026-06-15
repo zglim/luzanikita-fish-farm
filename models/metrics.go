@@ -1,10 +1,8 @@
 package models
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
-	"strings"
 
 	"github.com/astaxie/beego/orm"
 )
@@ -40,78 +38,46 @@ func GetMetricsById(id int) (v *Metrics, err error) {
 
 func GetAllMetrics(query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
-	o := orm.NewOrm()
-	qs := o.QueryTable(new(Metrics))
-
-	for k, v := range query {
-
-		k = strings.Replace(k, ".", "__", -1)
-		if strings.Contains(k, "isnull") {
-			qs = qs.Filter(k, (v == "true" || v == "1"))
-		} else {
-			qs = qs.Filter(k, v)
+	defer func() {
+		if r := recover(); r != nil {
+			ml, err = nil, recoveredListError(r)
 		}
+	}()
+
+	model := new(Metrics)
+	canonical, err := ResolveListFields(model, fields)
+	if err != nil {
+		return nil, err
+	}
+	if err = ValidateQuery(model, query); err != nil {
+		return nil, err
+	}
+	if err = ValidateSortBy(model, sortby); err != nil {
+		return nil, err
+	}
+	sortFields, err := BuildSortFields(sortby, order)
+	if err != nil {
+		return nil, err
 	}
 
-	var sortFields []string
-	if len(sortby) != 0 {
-		if len(sortby) == len(order) {
-
-			for i, v := range sortby {
-				orderby := ""
-				if order[i] == "desc" {
-					orderby = "-" + v
-				} else if order[i] == "asc" {
-					orderby = v
-				} else {
-					return nil, errors.New("Error: Invalid order. Must be either [asc|desc]")
-				}
-				sortFields = append(sortFields, orderby)
-			}
-			qs = qs.OrderBy(sortFields...)
-		} else if len(sortby) != len(order) && len(order) == 1 {
-
-			for _, v := range sortby {
-				orderby := ""
-				if order[0] == "desc" {
-					orderby = "-" + v
-				} else if order[0] == "asc" {
-					orderby = v
-				} else {
-					return nil, errors.New("Error: Invalid order. Must be either [asc|desc]")
-				}
-				sortFields = append(sortFields, orderby)
-			}
-		} else if len(sortby) != len(order) && len(order) != 1 {
-			return nil, errors.New("Error: 'sortby', 'order' sizes mismatch or 'order' size is not 1")
-		}
-	} else {
-		if len(order) != 0 {
-			return nil, errors.New("Error: unused 'order' fields")
-		}
-	}
+	qs := orm.NewOrm().QueryTable(model)
+	qs = applyFilters(qs, query)
+	qs = qs.OrderBy(sortFields...)
 
 	var l []Metrics
-	qs = qs.OrderBy(sortFields...)
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
-		if len(fields) == 0 {
-			for _, v := range l {
-				ml = append(ml, v)
-			}
-		} else {
-
-			for _, v := range l {
-				m := make(map[string]interface{})
-				val := reflect.ValueOf(v)
-				for _, fname := range fields {
-					m[fname] = val.FieldByName(fname).Interface()
-				}
-				ml = append(ml, m)
-			}
+	if _, err = qs.Limit(limit, offset).All(&l, canonical...); err != nil {
+		return nil, err
+	}
+	if len(canonical) == 0 {
+		for _, v := range l {
+			ml = append(ml, v)
 		}
 		return ml, nil
 	}
-	return nil, err
+	for _, v := range l {
+		ml = append(ml, projectFields(reflect.ValueOf(v), canonical))
+	}
+	return ml, nil
 }
 
 func UpdateMetricsById(m *Metrics) (err error) {
